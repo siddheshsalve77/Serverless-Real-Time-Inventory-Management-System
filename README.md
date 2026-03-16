@@ -1,7 +1,264 @@
 # ⚡ Real-Time Inventory Management System
 ### Serverless Event-Driven Data Pipeline on AWS
 
-<div align="center">
+<div align="center"># 🛍️ Customer Behavior Analytics Platform
+### Clickstream Analytics & Customer Insights Pipeline on AWS
+
+---
+
+## 📖 Project Overview
+
+This project builds a **Customer Behavior Analytics Platform** that processes raw clickstream data from an e-commerce website, transforms it into meaningful insights, and delivers analytics covering customer journeys, conversion funnels, retention cohorts, and product affinity.
+
+Unlike Project 1 (batch ETL) and Project 2 (real-time inventory), this project focuses on **semi-structured JSON event data** and **behavioral analytics** — answering *how* customers interact with a platform, not just *what* they bought.
+
+---
+
+## 🏗️ Architecture
+
+```
+[ Kaggle Dataset: RetailRocket (2.7M Events) ]
+            ⬇️ (Raw JSON / CSV Upload)
+[ Amazon S3 — Raw Zone ]
+     s3://your-bucket/raw/clickstream/
+            ⬇️ (PySpark Ingestion & Schema Validation)
+[ Amazon EC2 (t2.micro) — PySpark Processing ]
+     ├── Sessionization Logic (30-min gap rule)
+     ├── Funnel Analysis
+     ├── Cohort Analysis
+     └── Product Affinity (FP-Growth)
+            ⬇️ (Transformed Parquet Files)
+[ Amazon S3 — Processed Zone ]
+     s3://your-bucket/processed/analytics/
+            ⬇️ (Load to Warehouse)
+[ Amazon RDS — PostgreSQL ]
+     ├── sessions              (Sessionized events)
+     ├── funnel_analysis       (Conversion stages)
+     ├── cohort_retention      (Monthly retention rates)
+     └── product_affinity      (Frequent item pairs)
+            ⬇️ (Analytical Queries)
+[ Amazon Athena — Ad-hoc SQL on S3 ]
+```
+
+---
+
+## 🛠️ Tech Stack
+
+| Component        | Technology                          |
+|------------------|-------------------------------------|
+| Language         | Python 3.9+                         |
+| Big Data Engine  | PySpark 3.x                         |
+| Cloud Storage    | Amazon S3                           |
+| Compute          | Amazon EC2 (t2.micro)               |
+| Database         | Amazon RDS (PostgreSQL)             |
+| Ad-hoc Queries   | Amazon Athena                       |
+| Key Libraries    | `pyspark`, `boto3`, `pandas`, `pg8000` |
+| Data Format      | JSON (raw events), Parquet (processed) |
+
+---
+
+## 📂 Project Structure
+
+```
+Customer-Behavior-Analytics-Platform/
+│
+├── scripts/
+│   ├── 01_ingest_clickstream.py        # S3 upload + schema validation
+│   ├── 02_sessionize_events.py         # PySpark sessionization logic
+│   ├── 03_funnel_analysis.py           # Conversion funnel calculations
+│   ├── 04_cohort_analysis.py           # Monthly retention cohort queries
+│   ├── 05_product_affinity.py          # FP-Growth market basket analysis
+│   └── 06_load_to_postgres.py         # Load processed data to RDS
+│
+├── sql_queries/
+│   ├── create_tables.sql               # PostgreSQL schema definitions
+│   ├── funnel_analysis.sql             # Funnel conversion SQL
+│   ├── cohort_retention.sql            # Cohort retention rate SQL
+│   └── customer_journey.sql           # Journey mapping queries
+│
+├── data/
+│   └── sample_events.json              # Sample event data (10K rows)
+│
+├── requirements.txt
+└── README.md
+```
+
+---
+
+## 📊 Datasets Used
+
+| Dataset | Source | Size | Description |
+|---------|--------|------|-------------|
+| RetailRocket E-Commerce Dataset | [Kaggle](https://www.kaggle.com/datasets/retailrocket/ecommerce-dataset) | 2.7M events | Real visitor events: view, addtocart, transaction |
+| E-Commerce Events — Cosmetics Shop | [Kaggle](https://www.kaggle.com/datasets/mkechinov/ecommerce-events-history-in-cosmeticsshop) | ~2M events | Additional event types for cross-validation |
+
+**Event Types in Dataset:**
+
+| Event | Meaning |
+|-------|---------|
+| `view` | Visitor viewed a product page |
+| `addtocart` | Visitor added item to cart |
+| `transaction` | Visitor completed a purchase |
+
+---
+
+## 🚀 Key Features Built
+
+### 1. 🔗 Sessionization
+Groups a visitor's events into sessions using a **30-minute inactivity gap rule**. A new session begins when more than 30 minutes pass between consecutive events from the same visitor.
+
+```python
+# PySpark window function approach
+window_spec = Window.partitionBy("visitor_id").orderBy("timestamp")
+sessionized_df = events_df \
+    .withColumn("time_diff_minutes",
+        (unix_timestamp("timestamp") - unix_timestamp(lag("timestamp").over(window_spec))) / 60) \
+    .withColumn("new_session", when(col("time_diff_minutes") > 30, 1).otherwise(0)) \
+    .withColumn("session_id",
+        concat(col("visitor_id"), lit("_"), sum("new_session").over(window_spec)))
+```
+
+---
+
+### 2. 🔽 Funnel Analysis
+Tracks how visitors progress through defined stages and calculates **drop-off rates** at each step.
+
+```
+view  →  addtocart  →  transaction
+ 100%       ~8.5%          ~2.1%
+```
+
+---
+
+### 3. 📅 Cohort Retention Analysis
+Groups users by their **first visit month** and tracks what percentage return in subsequent months.
+
+```sql
+-- Month 0 = 100% (acquisition month)
+-- Month 1 = % who returned in the next month
+-- Month 3 = % still active after 3 months
+```
+
+---
+
+### 4. 🛒 Product Affinity (Market Basket Analysis)
+Uses **FP-Growth** (PySpark MLlib) to identify products frequently viewed/purchased together. Powers cross-sell recommendations.
+
+---
+
+### 5. 🗺️ Customer Journey Mapping
+Analyzes the most common navigation paths across sessions — identifying where users go before purchasing and where they typically drop off.
+
+---
+
+## ⚙️ How to Run This Project
+
+### Prerequisites
+- AWS Account (Free Tier)
+- Python 3.9+ and Java 8+ (for PySpark)
+- EC2 instance (t2.micro) with PySpark installed
+
+### Step 1: Download the Dataset
+Download the RetailRocket dataset from Kaggle and place CSV/JSON files in the `data/` folder.
+
+### Step 2: Upload Raw Data to S3
+```bash
+python scripts/01_ingest_clickstream.py
+```
+
+### Step 3: Run Sessionization
+```bash
+python scripts/02_sessionize_events.py
+```
+
+### Step 4: Run All Analytics
+```bash
+python scripts/03_funnel_analysis.py
+python scripts/04_cohort_analysis.py
+python scripts/05_product_affinity.py
+```
+
+### Step 5: Load to PostgreSQL
+```bash
+python scripts/06_load_to_postgres.py
+```
+
+### Step 6: Query in Athena
+Point Athena at your S3 processed zone and run the queries from `sql_queries/`.
+
+---
+
+## 📈 Sample Output
+
+### Funnel Conversion Rates
+```
+Stage             Users       Conversion
+─────────────────────────────────────────
+View              1,407,580      100.0%
+Add to Cart         119,756        8.5%
+Transaction          28,148        2.0%
+```
+
+### Cohort Retention (Month-over-Month)
+```
+Cohort      M+0    M+1    M+2    M+3
+──────────────────────────────────────
+2015-05    100%   12.4%   8.1%   5.9%
+2015-06    100%   11.8%   7.6%   5.2%
+2015-07    100%   13.1%   8.9%   6.4%
+```
+
+### Top Product Pairs (Affinity)
+```
+Product A     Product B        Support   Confidence
+────────────────────────────────────────────────────
+Item #213     Item #1458        0.032      0.74
+Item #472     Item #883         0.028      0.69
+```
+
+---
+
+## 🐛 Challenges & Solutions
+
+| Challenge | Solution |
+|-----------|----------|
+| Large JSON files slow to process | Converted raw events to **Parquet** format for 5–10x faster reads |
+| Out-of-order events breaking sessions | Used `orderBy("timestamp")` before window functions |
+| Memory errors on t2.micro with 2.7M rows | Enabled **PySpark adaptive query execution** + data sampling for testing |
+| Cold-start problem in funnel (new visitors with 1 event) | Filtered sessions with `session_event_count >= 2` before funnel analysis |
+
+---
+
+## 💡 Interview Talking Points
+
+> **"What is this project about?"**
+> This project builds a customer behavior analytics platform that processes 2.7 million raw clickstream events from a real e-commerce site. I implemented sessionization using PySpark window functions, built conversion funnel analysis to identify drop-off points, cohort-based retention analysis to track customer loyalty over time, and market basket analysis using FP-Growth to find products frequently viewed together.
+
+> **"What was the hardest part?"**
+> Sessionization — correctly assigning session IDs to events using time-gap logic in PySpark required understanding window functions deeply, especially handling the edge case of a user's very first event having a null time difference.
+
+> **"How does this differ from Project 1 and 2?"**
+> Project 1 was batch ETL with structured CSV data. Project 2 was real-time event processing. This project focuses on semi-structured behavioral data and analytical modeling — extracting business insights rather than just moving data.
+
+---
+
+## 🗺️ Learning Roadmap Position
+
+```
+✅ Project 1 — End-to-End E-Commerce ETL Pipeline     (Batch Processing, Star Schema)
+✅ Project 2 — Real-Time Inventory Management         (Serverless, Event-Driven)
+🔄 Project 3 — Customer Behavior Analytics           (Clickstream, PySpark, Behavioral ML)
+⏳ Project 4 — Recommendation Engine Pipeline        (ALS, Collaborative Filtering)
+```
+
+---
+
+## 👤 Author
+
+**Siddhesh Salve**
+
+[![GitHub](https://img.shields.io/badge/GitHub-Profile-black?logo=github)](https://github.com/)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-blue?logo=linkedin)](https://linkedin.com/)
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![AWS Lambda](https://img.shields.io/badge/AWS-Lambda-FF9900?style=for-the-badge&logo=aws-lambda&logoColor=white)
